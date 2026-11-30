@@ -62,6 +62,7 @@ import Agda.Utils.StrictWriter qualified as Strict
 import Agda.Utils.StrictState  qualified as Strict
 
 import Agda.Utils.Impossible
+import Agda.Utils.CallStack (HasCallStack)
 
 
 -- * Modifying the context
@@ -299,7 +300,7 @@ class MonadTCEnv m => MonadAddContext m where
   --   Chooses an unused 'Name'.
   --
   --   Warning: Does not update module parameter substitution!
-  addCtx :: Name -> Dom Type -> m a -> m a
+  addCtx :: HasCallStack => Name -> Dom Type -> m a -> m a
 
   -- | Add a let bound variable to the context
   addLetBinding' ::
@@ -314,7 +315,7 @@ class MonadTCEnv m => MonadAddContext m where
   --   to the new and also needs to know whether local rewrite rules
   --   should be refreshed.
   updateContext' ::
-    RefreshRews -> Substitution -> (Context -> Context) -> m a -> m a
+    RewsValid -> Substitution -> (Context -> Context) -> m a -> m a
 
   withFreshName :: Range -> ArgName -> (Name -> m a) -> m a
 
@@ -339,7 +340,7 @@ class MonadTCEnv m => MonadAddContext m where
   {-# INLINE updateContext' #-}
   default updateContext'
     :: (MonadAddContext n, MonadTransControl t, t n ~ m)
-    => RefreshRews -> Substitution -> (Context -> Context) -> m a -> m a
+    => RewsValid -> Substitution -> (Context -> Context) -> m a -> m a
   updateContext' r sub f = liftThrough $ updateContext' r sub f
 
   {-# INLINE withFreshName #-}
@@ -358,15 +359,15 @@ class MonadTCEnv m => MonadAddContext m where
 {-# INLINE updateContext #-}
 updateContext :: MonadAddContext m
   => Substitution -> (Context -> Context) -> m a -> m a
-updateContext = updateContext' RetainRews
+updateContext = updateContext' RewsValid
 
 {-# INLINE defaultAddCtx #-}
 -- | Default implementation of addCtx in terms of updateContext
-defaultAddCtx :: MonadAddContext m => Name -> Dom Type -> m a -> m a
+defaultAddCtx :: (MonadAddContext m, HasCallStack) => Name -> Dom Type -> m a -> m a
 defaultAddCtx x a ret = applyWhenJust (rewDom a) addRewDom $
   updateContext (raiseS 1) (CxExtendVar x a) ret
 
-addRewDom :: MonadAddContext m => RewDom -> m a -> m a
+addRewDom :: (MonadAddContext m, HasCallStack) => RewDom -> m a -> m a
 addRewDom rew = case rewDomRew rew of
   Just r  -> addLocalRewrite r
   Nothing -> __IMPOSSIBLE__
@@ -407,7 +408,7 @@ instance MonadAddContext TCM where
   {-# INLINE updateContext' #-}
   updateContext' r !sub !f !ret = do
     unsafeModifyContext f $ checkpoint sub $
-      applyWhen (refreshRews r) refreshLocalRewriteRules ret
+      applyWhen (rewsInvalid r) refreshLocalRewriteRules ret
 
   withFreshName r x m = freshName r x >>= m
   {-# INLINE withFreshName #-}
@@ -434,7 +435,7 @@ addRecordNameContext dom ret = do
 
 -- | Various specializations of @addCtx@.
 class AddContext b where
-  addContext :: MonadAddContext m => b -> m a -> m a
+  addContext :: (MonadAddContext m, HasCallStack) => b -> m a -> m a
   contextSize :: b -> Nat
 
 -- | Wrapper to tell 'addContext' not to mark names as
@@ -606,23 +607,23 @@ underAbsReduceM_ = underAbsReduceM __DUMMY_DOM__
 
 -- | Go under an abstraction.  Do not extend context in case of 'NoAbs'.
 {-# SPECIALIZE underAbstraction :: Subst a => Dom Type -> Abs a -> (a -> TCM b) -> TCM b #-}
-underAbstraction :: (Subst a, MonadAddContext m) => Dom Type -> Abs a -> (a -> m b) -> m b
+underAbstraction :: (Subst a, MonadAddContext m, HasCallStack) => Dom Type -> Abs a -> (a -> m b) -> m b
 underAbstraction = underAbstraction' id
 
 underAbstraction' ::
-     (Subst a, MonadAddContext m, AddContext (name, Dom Type))
+     (Subst a, MonadAddContext m, AddContext (name, Dom Type), HasCallStack)
   => (String -> name) -> Dom Type -> Abs a -> (a -> m b) -> m b
 underAbstraction' _ _ (NoAbs _ v) k = k v
 underAbstraction' wrap t a k = underAbstractionAbs' wrap t a k
 
 {-# INLINE underAbstractionAbs #-}
 -- | Go under an abstraction, treating 'NoAbs' as 'Abs'.
-underAbstractionAbs :: (Subst a, MonadAddContext m) => Dom Type -> Abs a -> (a -> m b) -> m b
+underAbstractionAbs :: (Subst a, MonadAddContext m, HasCallStack) => Dom Type -> Abs a -> (a -> m b) -> m b
 underAbstractionAbs = underAbstractionAbs' id
 
 {-# INLINE underAbstractionAbs' #-}
 underAbstractionAbs'
-  :: (Subst a, MonadAddContext m, AddContext (name, Dom Type))
+  :: (Subst a, MonadAddContext m, AddContext (name, Dom Type), HasCallStack)
   => (String -> name) -> Dom Type -> Abs a -> (a -> m b) -> m b
 underAbstractionAbs' wrap t a k =
   addContext (wrap $ realName $ absName a, t) $ k $ absBody a

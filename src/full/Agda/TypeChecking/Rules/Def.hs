@@ -1269,7 +1269,6 @@ checkWithFunction cxtNames (WithFunction (SmartWithFunctionProblemData f aux t d
   (withFunType, (nwithargs, nwithpats))
     <- smartWithFunctionType delta vtys b bndry
 
-  reportSDoc "rewriting" 30 $ "I guess printing the type is what is breaking..."
   reportSDoc "tc.with.type" 10 $ sep [ "with-function type:", nest 2 $ prettyTCM withFunType ]
   reportSDoc "tc.with.type" 50 $ sep [ "with-function type:", nest 2 $ pretty withFunType ]
 
@@ -1278,15 +1277,11 @@ checkWithFunction cxtNames (WithFunction (SmartWithFunctionProblemData f aux t d
       withSub = let as = fmap (snd . unArg) vtys in
                 wkS (countSmartWithArgs as) idS
 
-  reportSDoc "rewriting" 30 $ "AND HERE!"
-
   call_in_parent <- do
     (TelV tel _,bs) <- telViewUpToPathBoundary' (nwithargs + size delta) withFunType
     return $ argsS `applySubst` Def aux (teleElims tel bs)
 
   reportSDoc "tc.with.top" 20 $ addContext delta $ "with function call" <+> prettyTCM call_in_parent
-
-  reportSDoc "rewriting" 30 $ "AND HERE AS WLL!"
 
   -- TODO: Display forms
   -- df <- inTopContext $ makeOpen =<< withDisplayForm f aux delta1 delta2 nwithargs qs perm' perm
@@ -1298,14 +1293,11 @@ checkWithFunction cxtNames (WithFunction (SmartWithFunctionProblemData f aux t d
       (defaultDefn defaultArgInfo aux withFunType lang fun)
         { defDisplay = [] }
 
-  reportSDoc "rewriting" 30 $ "AND HERE..."
 
   -- Construct the body for the with function
   cs <- return $ fmap (A.lhsToSpine) cs
   cs <- buildWithFunction cxtNames f aux t delta qs npars withSub perm (size delta) nwithpats cs
   cs <- return $ fmap (A.spineToLhs) cs
-
-  reportSDoc "rewriting" 30 $ "I DOUBT WE GET HERE..."
 
   -- #4833: inherit abstract mode from parent
   abstr <- defAbstract <$> ignoreAbstractMode (getConstInfo f)

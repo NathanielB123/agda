@@ -48,8 +48,8 @@ instance MonadAddContext ReduceM where
 
   {-# INLINE updateContext' #-}
   -- We should never refresh local rewrite rules inside 'ReduceM'
-  updateContext' RefreshRews rho f ret = __IMPOSSIBLE__
-  updateContext' RetainRews  rho f ret = withFreshR $ \ chkpt ->
+  updateContext' RewsInvalid rho f ret = __IMPOSSIBLE__
+  updateContext' RewsValid   rho f ret = withFreshR $ \ chkpt ->
     localTC ( over' eContext f
             . set eCurrentCheckpoint chkpt
             . over eCheckpoints (Map.insert chkpt IdS . fmap (applySubst rho)))

@@ -60,7 +60,7 @@ digestUnifyLog log = forM log \(UnificationStep s step out, s') -> do
   let illegal     = Left $ Illegal step
       unsupported = Left $ UnsupportedYet step
       ret step    = pure (DUnificationStep s step out, s')
-  if refreshRews $ unifyRefreshRews out
+  if rewsInvalid $ unifyRewsValid out
   then Left RewriteMatch
   else case step of
     Solution a b c d e   -> ret $ DSolution a b c d e
@@ -76,7 +76,10 @@ digestUnifyLog log = forM log \(UnificationStep s step out, s') -> do
 instance PrettyTCM NoLeftInv where
   prettyTCM (UnsupportedYet s) = fsep $ pwords "It relies on" ++ [explainStep s <> ","] ++ pwords "which is not yet supported"
   prettyTCM UnsupportedCxt     = fwords "it relies on higher-dimensional unification, which is not yet supported"
-  prettyTCM RewriteMatch       = fwords "It matches on variable bound in a local rewrite rule"
+  prettyTCM RewriteMatch       = fwords
+    -- Currently the only way local rewrite rules can be refined via
+    -- pattern-matching is via --smart-with
+    "It uses a --smart-with with-abstraction or rewrite"
   prettyTCM (Illegal s)        = fsep $ pwords "It relies on" ++ [explainStep s <> ","] ++ pwords "which is incompatible with" ++ [text "Cubical Agda"]
   prettyTCM NoCubical          = fwords "Cubical Agda is disabled"
   prettyTCM WithKEnabled       = fwords "The K rule is enabled"

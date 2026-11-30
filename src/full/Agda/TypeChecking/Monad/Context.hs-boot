@@ -11,14 +11,15 @@ import Agda.Syntax.Common
 import Agda.Syntax.Internal
 import Agda.Syntax.Position
 import Agda.TypeChecking.Monad.Base
+import Agda.Utils.CallStack (HasCallStack)
 
 checkpointSubstitution :: MonadTCEnv tcm => CheckpointId -> tcm Substitution
 
 class MonadTCEnv m => MonadAddContext m where
-  addCtx :: Name -> Dom Type -> m a -> m a
+  addCtx :: HasCallStack => Name -> Dom Type -> m a -> m a
   addLetBinding' :: IsAxiom -> Origin -> Name -> Term -> Dom Type -> m a -> m a
   addLocalRewrite :: RewriteRule -> m a -> m a
-  updateContext' :: RefreshRews -> Substitution -> (Context -> Context) -> m a -> m a
+  updateContext' :: RewsValid -> Substitution -> (Context -> Context) -> m a -> m a
   withFreshName :: Range -> ArgName -> (Name -> m a) -> m a
 
   default addCtx
@@ -38,7 +39,7 @@ class MonadTCEnv m => MonadAddContext m where
 
   default updateContext'
     :: (MonadAddContext n, MonadTransControl t, t n ~ m)
-    => RefreshRews -> Substitution -> (Context -> Context) -> m a -> m a
+    => RewsValid -> Substitution -> (Context -> Context) -> m a -> m a
   updateContext' r sub f = liftThrough $ updateContext' r sub f
 
   default withFreshName

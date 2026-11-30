@@ -148,7 +148,7 @@ checkIApplyConfluence f cl = case cl of
                 traceCall why (compareTerm cmp ty u v `catchError` maybeDropCall)
             -- There might be new rewrite rules (e.g. from a "--smart-with" so
             -- we need to refresh here)
-            updateContext' RefreshRews clSub (const clCxt) $
+            updateContext' RewsInvalid clSub (const clCxt) $
               compareTermOnFace' k CmpEq phi trhs lhs body
 
 -- | current context is of the form Γ.Δ

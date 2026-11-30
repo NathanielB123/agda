@@ -6233,24 +6233,27 @@ data InductionAndEta = InductionAndEta
   , recordEtaEquality :: EtaEquality
   } deriving (Show, Generic)
 
--- | Should we refresh local rewrite rules (i.e. they might have been
---   invalidated)
-data RefreshRews = RefreshRews | RetainRews
+-- | Have local rewrite rules been invalidated?
+--   TODO: It would be nice to track exactly which local rewrite rules get
+--   invalidated so we don't have to recheck/refresh all of them
+data RewsValid = RewsInvalid | RewsValid
   deriving Show
 
-instance Semigroup RefreshRews where
-  RefreshRews <> _ = RefreshRews
-  RetainRews  <> i = i
+instance Semigroup RewsValid where
+  RewsInvalid <> _ = RewsInvalid
+  RewsValid   <> i = i
 
-instance Monoid RefreshRews where
+instance Monoid RewsValid where
   mappend = (<>)
-  mempty  = RetainRews
+  mempty  = RewsValid
 
-refreshRews :: RefreshRews -> Bool
-refreshRews RefreshRews = True
-refreshRews RetainRews  = False
+rewsValid :: RewsValid -> Bool
+rewsValid RewsInvalid = False
+rewsValid RewsValid   = True
 
-
+rewsInvalid :: RewsValid -> Bool
+rewsInvalid RewsInvalid = True
+rewsInvalid RewsValid   = False
 
 data LocalRewriteInfo = LocalRewriteInfo
   { lrewInfoOrigin  :: LocalRewriteOrigin

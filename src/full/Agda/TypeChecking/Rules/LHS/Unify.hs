@@ -125,9 +125,9 @@ module Agda.TypeChecking.Rules.LHS.Unify
   , unifyIndices'
   , unifyIndices
   , recheckLocalRewrites
-  , recheckLocalRewritesType
   , substTelRecheck
-  , allowRewVarSplit ) where
+  , allowRewVarSplit
+  , validRewVarSplit ) where
 
 import Prelude hiding (null)
 
@@ -177,7 +177,6 @@ import Agda.Utils.Null
 import Agda.Utils.PartialOrd
 import Agda.Utils.Size
 import Agda.Utils.Singleton
-import Agda.Utils.VarSet (VarSet)
 import Agda.Utils.VarSet qualified as VarSet
 import Agda.Utils.StrictWriter
 import Agda.Utils.StrictState
@@ -190,6 +189,8 @@ import Agda.TypeChecking.Rewriting (checkSmartWithRewriteRule)
 -- | Result of 'unifyIndices'.
 type UnificationResult = UnificationResult'
   ( Telescope                  -- @tel@
+  , RewsValid                  -- Does the substitution invalidate local
+                               -- rewrite rules?
   , PatternSubstitution        -- @sigma@ s.t. @tel ⊢ sigma : varTel@
   , [NamedArg DeBruijnPattern] -- @ps@    s.t. @tel ⊢ ps    : eqTel @
   )
@@ -198,6 +199,8 @@ type UnificationResult = UnificationResult'
 --   rules in the telescope are valid.
 type RefreshedUnificationResult = UnificationResult'
   ( Telescope                  -- @tel@
+  , RewsValid                  -- Does the substitution invalidate local
+                               -- rewrite rules?
   , PatternSubstitution        -- @sigma@ s.t. @tel ⊢ sigma : varTel@
   , [NamedArg DeBruijnPattern] -- @ps@    s.t. @tel ⊢ ps    : eqTel @
   , TCM (Either NoLeftInv (Substitution, Substitution)) -- (τ,leftInv)
@@ -205,7 +208,7 @@ type RefreshedUnificationResult = UnificationResult'
 
 type FullUnificationResult = UnificationResult'
   ( Telescope                  -- @tel@
-  , RefreshRews                -- Have local rewrite rules in @tel@ been
+  , RewsValid                  -- Have local rewrite rules in @tel@ been
                                -- invalidated?
   , PatternSubstitution        -- @sigma@ s.t. @tel ⊢ sigma : varTel@
   , [NamedArg DeBruijnPattern] -- @ps@    s.t. @tel ⊢ ps    : eqTel @
@@ -239,7 +242,7 @@ unifyIndices
   -> Args            -- ^ @vs@
   -> TCM UnificationResult
 unifyIndices linv tel flex a us vs =
-    fmap (\(a,b,c,_) -> (a,b,c)) <$> unifyIndices' linv tel flex a us vs
+    fmap (\(a,b,c,d,_) -> (a,b,c,d)) <$> unifyIndices' linv tel flex a us vs
 
 unifyIndices'
   :: Maybe NoLeftInv -- ^ Do we have a reason for not computing a left inverse?
@@ -252,12 +255,8 @@ unifyIndices'
 unifyIndices' linv tel flex a us vs = do
   u <- unifyIndices'' linv tel flex a us vs
   forA u \(a,b,c,d,e) -> do
-    a' <- if refreshRews b
-      then do
-        reportSDoc "rewriting" 30 $ "Refreshing local rewrite rules..."
-        recheckLocalRewrites a
-      else pure a
-    pure (a',c,d,e)
+    a' <- recheckLocalRewrites b a
+    pure (a',b,c,d,e)
 
 unifyIndices''
   :: Maybe NoLeftInv -- ^ Do we have a reason for not computing a left inverse?
@@ -269,7 +268,7 @@ unifyIndices''
   -> TCM FullUnificationResult
 unifyIndices'' linv tel flex a us vs = Bench.billTo [Bench.UnifyIndices] $ case (us, vs) of
   ([], []) -> pure $
-    Unifies (tel, RetainRews, idS, [], pure $ Right (idS, raiseS 1))
+    Unifies (tel, RewsValid, idS, [], pure $ Right (idS, raiseS 1))
   _        -> do
     reportSDoc "tc.lhs.unify" 10 $
       sep [ "unifyIndices"
@@ -298,41 +297,40 @@ unifyIndices'' linv tel flex a us vs = Bench.billTo [Bench.UnifyIndices] $ case 
                   | withoutK          -> pure (Left NoCubical)
                   | otherwise         -> pure (Left WithKEnabled)
         reportSDoc "tc.lhs.unify" 20 $ "ps:" <+> pretty ps
-        return (varTel s, unifyRefreshRews output, unifySubst output, ps, getTauInv)
+        return ( varTel s, unifyRewsValid output, unifySubst output, ps
+               , getTauInv)
 
--- | Recheck all local rewrite rules in a type
---
---   TODO: Is this actually useful?
-recheckLocalRewritesType :: Type -> TCM Type
-recheckLocalRewritesType t = do
-  TelV tel b <- telView t
-  tel' <- recheckLocalRewrites tel
-  pure $ tel `abstract` b
+-- | Applies the substitution and then rechecks the local rewrite rules if
+--   necessary
+substTelRecheck :: RewsValid -> PatternSubstitution -> Telescope -> TCM Telescope
+substTelRecheck rv s tel = recheckLocalRewrites rv $!
+  applySubst (fromPatternSubstitution s) tel
 
--- Applies the substitution and then rechecks the local rewrite rules
--- TODO: Ideally we would only recheck when local rewrite rules are invalidated
--- but I am not sure whether the check should be inside here or externally
-substTelRecheck :: Substitution -> Telescope -> TCM Telescope
-substTelRecheck s tel = do
-  recheckLocalRewrites $ applySubst s tel
-
--- | Recheck all --smart-with local rewrite rules in a telescope
+-- | Recheck all --smart-with local rewrite rules in a telescope when necessary
 --
 --   It would probably be better to track exactly which local rewrite rules get
 --   invalidated and recheck only those but for now we will take the simple
 --   approach.
---   Note that the 'rewDomRew' being 'Just ...' is not a guarantee the rewrite
---   is still valid, only that substitution didn't *have* to invalidate it
+--   Note that 'rewDomRew' being 'Just ...' does not guarantee the rewrite is
+--   still valid, only that substitution didn't *have* to invalidate it
 --   (non-injective renamings can still invalidate local rewrites).
-recheckLocalRewrites :: Telescope -> TCM Telescope
-recheckLocalRewrites EmptyTel        = pure EmptyTel
-recheckLocalRewrites (ExtendTel x xs) = do
-  x'  <- go x
-  xs' <- underAbstraction x' xs recheckLocalRewrites
-  pure $ ExtendTel x' (xs $> xs')
-  where
-    go :: Dom Type -> TCM (Dom Type)
-    go d = do
+recheckLocalRewrites :: RewsValid -> Telescope -> TCM Telescope
+recheckLocalRewrites rv tel =
+  applyWhen (rewsInvalid rv) (>>= recheckLocalRewrites') (pure tel)
+
+recheckLocalRewrites' :: Telescope -> TCM Telescope
+recheckLocalRewrites' tel = do
+  reportSDoc "rewriting" 30 $
+        "Rechecking --smart-with local rewrite rules..."
+  go tel where
+    go :: Telescope -> TCM Telescope
+    go EmptyTel        = pure EmptyTel
+    go (ExtendTel x xs) = do
+      x'  <- recheck x
+      xs' <- underAbstraction x' xs go
+      pure $ ExtendTel x' (xs $> xs')
+    recheck :: Dom Type -> TCM (Dom Type)
+    recheck d = do
       rd' <- forA (rewDom d) \rd ->
         if lrewUserWritten $! rewDomOrigin rd
         -- User-written local rewrite rules cannot be invalidated
@@ -742,7 +740,7 @@ unifyStep s (Injectivity k a d pars ixs c) = do
                          (varTel s `abstract` eqTel s) a
                          (raise n u) (raise n v) (raise (n-k) ixs)]
 
-    Unifies (eqTel1', rho0, _, _) -> do
+    Unifies (eqTel1', _, rho0, _, _) -> do
       -- Split ps0 into parts for eqTel1 and ctel
       let (rho1, rho2) = splitS (size ctel) rho0
 
@@ -793,12 +791,10 @@ unifyStep s EtaExpandVar{ expandVar = fi, expandVarRecordType = d , expandVarPar
   recd <- fromMaybe __IMPOSSIBLE__ <$> isRecord d
   -- We don't eta-expand variables which occur in local rewrite rules
   -- In principle, I think we could handle this safely, but it is tricky
-  --
+  allow <- lift $ allowRewVarSplit i $ varTel s
+  if varSplitDisallowed allow
   -- TODO: Do we need to recheck local rewrite rules if we eta-expand an
-  -- allowedMatchRewVar? (I think we probably do...)
-  stk <- (&&) <$> anyLocalRewritingOption <*>
-    (VarSet.member i <$> disallowedMatchRewVars (varTel s))
-  if stk
+  -- a "VarSplitAllowed RefreshRews" variable?
   then pure $ UnifyStuck [UnifyVarInRewriteEta (varTel s) i] else do
   let delta = _recTel recd `apply` pars
       c     = _recConHead recd
@@ -898,18 +894,39 @@ unifyStep s (TypeConInjectivity k d us vs) = do
 
 -- | Whether we are allowed to split on a variable that might occur in a local
 --   rewrite rule
-data RewVarSplit = VarSplitAllowed RefreshRews | VarSplitDisallowed
+data RewVarSplit = VarSplitAllowed RewsValid | VarSplitDisallowed
 
+varSplitDisallowed :: RewVarSplit -> Bool
+varSplitDisallowed (VarSplitAllowed _) = False
+varSplitDisallowed VarSplitDisallowed  = True
+
+-- | Check if a variable split in the presence of local rewrite rules is
+--   allowed (and if so, whether the rewrite rules need to be refreshed)
 allowRewVarSplit :: HasOptions m => Int -> Telescope -> m RewVarSplit
 allowRewVarSplit i tel = do
   localRew <- anyLocalRewritingOption
-  if localRew && i `VarSet.member` inRewVars tel then do
-    badTel <- disallowedMatchRewVars tel
-    if i `VarSet.member` badTel
-    then pure VarSplitDisallowed
-    else pure $ VarSplitAllowed RefreshRews
-  else
-    pure $ VarSplitAllowed RetainRews
+  pure $ if localRew && i `VarSet.member` inRewVars tel then
+    -- Splitting on variables which occur in user-written local rewrite rules
+    -- is not allowed
+    if i `VarSet.member` inUserRewVars tel
+    then VarSplitDisallowed
+    else VarSplitAllowed RewsInvalid
+  else VarSplitAllowed RewsValid
+
+-- | Check if local rewrite rules need to be refreshed after splitting on
+--   the given variable
+--
+--   Assumes splitting on variable is allowed (i.e. the variable does not occur
+--   in a user-written local rewrite rule)
+--   (Because user-written local rewrite rules can only occur in module
+--   parameters, variable splits from user-written patterns should always
+--   satisfy this pre-condition)
+validRewVarSplit :: HasOptions m => Int -> Telescope -> m RewsValid
+validRewVarSplit i tel = do
+  allow <- allowRewVarSplit i tel
+  case allow of
+    VarSplitDisallowed -> __IMPOSSIBLE__
+    VarSplitAllowed rv -> pure rv
 
 data RetryNormalised = RetryNormalised | DontRetryNormalised
   deriving (Eq, Show)
@@ -974,13 +991,13 @@ solutionStep retry s
     ]
 
   allow <- allowRewVarSplit i $ varTel s
-
   case allow of
     VarSplitDisallowed   ->
       return $ UnifyStuck [UnifyVarInRewrite (varTel s) a i u]
 
-    VarSplitAllowed refr -> do
-    when (refreshRews refr) tellUnifyRefreshRews
+    VarSplitAllowed rv -> do
+
+    tellUnifyRewsValid rv
 
     -- Check that the type of the variable is equal to the type of the equation
     -- (not just a subtype), otherwise we cannot instantiate (see Issue 2407).
@@ -1151,8 +1168,3 @@ patternBindingForcedVars forced v = do
           -- however, turning a `LitNat` into constructors would only result in churn,
           -- since literals have no variables that could be bound.
 
--- | Variables that we are not allowed to match on (because they occur in
---   user-written local rewrite rules)
---   match on
-disallowedMatchRewVars :: HasOptions m => Telescope -> m VarSet
-disallowedMatchRewVars tel = pure $ inUserRewVars tel

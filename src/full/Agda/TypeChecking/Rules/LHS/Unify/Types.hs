@@ -448,10 +448,9 @@ data UnifyOutput = UnifyOutput
     -- For solution steps, the dependency-preserving reordering of varΓ generated
     -- by instantiateTelescope (used by LeftInverse). Works on de Bruijn levels.
   , unifySolutionPerm :: Maybe Permutation
-  , unifyRefreshRews :: RefreshRews
+  , unifyRewsValid :: RewsValid
   -- ^ Does the unification substitution invalidate any local rewrite rules?
-  --   If so, we need to refresh them.
-  --   This should only ever happen if "--smart-with" is enabled
+  --   This should only ever happen if "--smart-with" is enabled.
   }
 
 instance Semigroup UnifyOutput where
@@ -459,7 +458,7 @@ instance Semigroup UnifyOutput where
     { unifySubst = unifySubst y `composeS` unifySubst x
     , unifyProof = unifyProof y `composeS` unifyProof x
     , unifySolutionPerm = unifySolutionPerm x <|> unifySolutionPerm y
-    , unifyRefreshRews = unifyRefreshRews x <> unifyRefreshRews y
+    , unifyRewsValid = unifyRewsValid x <> unifyRewsValid y
     }
 
 instance Monoid UnifyOutput where
@@ -479,9 +478,8 @@ tellUnifyProof sub = tell $ mempty { unifyProof = sub }
 tellUnifySolutionPerm :: MonadWriter UnifyOutput m => Permutation -> m ()
 tellUnifySolutionPerm perm = tell $ mempty { unifySolutionPerm = Just perm }
 
-tellUnifyRefreshRews :: MonadWriter UnifyOutput m => m ()
-tellUnifyRefreshRews =
-  tell $ mempty { unifyRefreshRews = RefreshRews }
+tellUnifyRewsValid :: MonadWriter UnifyOutput m => RewsValid -> m ()
+tellUnifyRewsValid rv = tell $ mempty { unifyRewsValid = rv }
 
 writeUnifyLog ::
   MonadWriter UnifyLog' m => (UnifyLogEntry, UnifyState) -> m ()
