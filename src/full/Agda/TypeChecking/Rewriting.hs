@@ -298,16 +298,21 @@ occursCheckSmartWithRewrite r = do
     let fvs = freeVarSet t'
     pure $ 0 `VarSet.member` fvs
 
+-- | Check a --smart-with local rewrite rule
+checkSmartWithRewriteRule :: Type -> LocalEquation -> TCM RewriteRule
+checkSmartWithRewriteRule eqTy eq = do
+  cxt <- getContext
+  let i = LocalRewriteInfo LRewSmartWith cxt Nothing eqTy
+  fromMaybe __IMPOSSIBLE__ <$!> checkLocalRewriteRule i eq
+
 -- | Check a local rewrite rule
 --
---   If ran with 'rechk == AreRechecking', checking a local rewrite rule should
---   never return 'Nothing' (we raise a type-error instead)
-checkLocalRewriteRule ::
-     RecheckingLocalRewrite -> LocalRewriteInfo -> LocalEquation
+--   If the rewrite rule is a --smart-with rewrite rule, we never return
+--   'Nothing' (instead throwing a hard type error on failure)
+checkLocalRewriteRule :: LocalRewriteInfo -> LocalEquation
   -> TCM (Maybe RewriteRule)
-checkLocalRewriteRule rechk i eq = runMaybeT $ do
-  cxt <- getContext
-  let o = LocalRewrite rechk i
+checkLocalRewriteRule i eq = runMaybeT $ do
+  let o = LocalRewrite i
   -- For now, we fail if the local rewrite rule contains metas ANYWHERE
   -- I think it should be possible to do better than this, but it is hard
   Set1.ifNull (allMetas Set.singleton eq)
@@ -315,7 +320,11 @@ checkLocalRewriteRule rechk i eq = runMaybeT $ do
     rew <- checkRewriteRule eq o
 
     when (lrewSmartWith $ lrewInfoOrigin i) $
-      checkSmartWithRewrite o (lEqLHS eq) rew
+      checkSmartWithCriteria o (lEqLHS eq) rew
+
+    reportSDoc "rewriting" 30 $
+      "Successfully elaborated: " <+> prettyTCM eq <+>
+      "into a --smart-with rewrite rule"
 
     pure rew)
   {- else -} (illegalRule o . ContainsUnsolvedMetaVariables)
@@ -325,12 +334,12 @@ checkLocalRewriteRule rechk i eq = runMaybeT $ do
 --   * LHS may not occur in RHS or any prior '--smart-with' rewrite
 --
 --   The LHS should have already been checked for neutrality
-checkSmartWithRewrite ::
+checkSmartWithCriteria ::
      RewriteOrigin  -- ^ Origin of the rewrite rule
   -> Term           -- ^ LHS of the rewrite rule as a term
   -> RewriteRule    -- ^ The rewrite rule
   -> MaybeT TCM ()  -- ^ Returns 'Just' on success, otherwise 'Nothing'
-checkSmartWithRewrite o lhs rew = do
+checkSmartWithCriteria o lhs rew = do
   -- The normalisation proof requires the RHS to not contain any closures
   -- even after eta-expanding. In practice, this is quite restrictive, so
   -- we allow eta-contracted functions.
@@ -374,6 +383,8 @@ containsClosures MetaV{}      = __IMPOSSIBLE__
 --   applications may un-stick it)
 isUnderapplied :: Term -> TCM Bool
 isUnderapplied t = do
+  reportSDoc "rewriting.rule.check" 40 $
+    "Checking whether term is underapplied: " <+> prettyTCM t
   t' <- reduceB t
   case t' of
     NotBlocked nb _ -> case nb of

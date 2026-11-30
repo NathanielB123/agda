@@ -58,7 +58,7 @@ import Agda.TypeChecking.Quote
 import Agda.TypeChecking.RecordPatterns
 import Agda.TypeChecking.Records
 import Agda.TypeChecking.Reduce
-import Agda.TypeChecking.Rewriting ( checkEquationValid, checkLocalRewriteRule )
+import Agda.TypeChecking.Rewriting ( checkEquationValid, checkLocalRewriteRule, checkSmartWithRewriteRule, checkIsRewriteRelation )
 import Agda.TypeChecking.Rules.LHS
 import Agda.TypeChecking.Rules.LHS.Problem
 import Agda.TypeChecking.SizedTypes
@@ -311,11 +311,9 @@ checkDomain lamOrPi n xs e = do
   -- In the future, this should be allowed only when the pi type is not in
   -- higher-order position (checked syntactically)
 
-    rewMatches <- localRewriteMatchesOption
     r <- case lamOrPi of
-      -- TODO: Disabling this check on 'rewMatches' is a hack
-      PiNotLam | isRewrite r && not rewMatches -> IsNotRewrite <$
-        warnRule (LocalRewrite NotRechecking i) LocalRewriteOutsideTelescope
+      PiNotLam | isRewrite r -> IsNotRewrite <$
+        warnRule (LocalRewrite i) LocalRewriteOutsideTelescope
       _                                        -> pure r
 
     rDom <- checkRewDom i r
@@ -332,13 +330,23 @@ checkDomain lamOrPi n xs e = do
 
 checkRewDom :: LocalRewriteInfo -> RewriteAnn -> TCM (Maybe RewDom)
 checkRewDom i@(LocalRewriteInfo o _ _ t) r = do
-  eq  <- checkEquationValid (LocalRewrite NotRechecking i) r t
-  rew <- forA eq \ eq' -> checkLocalRewriteRule NotRechecking i eq'
+  eq  <- checkEquationValid (LocalRewrite i) r t
+  rew <- forA eq \ eq' -> checkLocalRewriteRule i eq'
   let rDom = RewDom o <$> eq <*> fmap pure (join rew)
-  whenJust rDom \rDom' -> reportSDoc "rewriting" 30 $
-      "Successfully elaborated: " <+> prettyTCM (rewDomEq rDom') <+>
-        " into a rewrite rule"
   pure rDom
+
+checkSmartRewDom :: Type -> TCM RewDom
+checkSmartRewDom eqTy = do
+  cxt <- getContext
+  let i = LocalRewriteInfo LRewSmartWith cxt Nothing eqTy
+
+  -- --smart-with rewrite rules are generated internally, so the rewrite
+  -- relation should always be correct.
+  eq  <- fromMaybeT __IMPOSSIBLE__ $!
+    checkIsRewriteRelation (LocalRewrite i) eqTy
+  rew <- checkSmartWithRewriteRule eqTy eq
+  let rdom = RewDom LRewSmartWith eq (pure rew)
+  pure rdom
 
 checkPiDomain :: ( LensLock a, LensModality a,  LensRewriteAnn a
                  , LensRelevance a)

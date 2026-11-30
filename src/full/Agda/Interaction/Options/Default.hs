@@ -88,7 +88,6 @@ defaultPragmaOptions = PragmaOptions
   , _optEraseRecordParameters      = Default
   , _optRewriting                  = Default
   , _optLocalRewriting             = Default
-  , _optLocalRewriteMatches        = Default
   , _optSmartWith                  = Default
   , _optCubical                    = Nothing
   , _optGuarded                    = Default

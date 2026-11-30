@@ -19,9 +19,7 @@ prettyIllegal ::
   => SerialisableRewriteOrigin -> IllegalRewriteRuleReason -> m Doc
 prettyIllegal q reason = do
   let illegalSince q = [ prettyTCM q, "" ] ++
-              pwords "is not a legal" ++
-              (if isSmartWithRewrite q then pwords "(--smart-with)" else []) ++
-              pwords "rewrite rule, since"
+        pwords "is not a legal rewrite rule, since"
   case reason of
 
     LHSNotDefinitionOrConstructor -> do
@@ -192,7 +190,7 @@ prettyIllegal q reason = do
 
 instance PrettyTCM SerialisableRewriteOrigin where
   prettyTCM = \case
-    LocalRewrite _ (LocalRewriteInfo o g n t) ->
+    LocalRewrite (LocalRewriteInfo o g n t) ->
       maybe "_" prettyTCM n <+> ":" <+> addContext g (prettyTCM t)
     GlobalRewrite q -> prettyTCM q
 

@@ -184,7 +184,7 @@ import Agda.Utils.StrictState
 
 import Agda.Utils.Impossible
 import Agda.TypeChecking.Conversion (tryConversion, equalTerm)
-import Agda.TypeChecking.Rewriting (checkLocalRewriteRule)
+import Agda.TypeChecking.Rewriting (checkSmartWithRewriteRule)
 
 
 -- | Result of 'unifyIndices'.
@@ -316,7 +316,7 @@ substTelRecheck :: Substitution -> Telescope -> TCM Telescope
 substTelRecheck s tel = do
   recheckLocalRewrites $ applySubst s tel
 
--- | Recheck all local rewrite rules in a telescope
+-- | Recheck all --smart-with local rewrite rules in a telescope
 --
 --   It would probably be better to track exactly which local rewrite rules get
 --   invalidated and recheck only those but for now we will take the simple
@@ -333,10 +333,12 @@ recheckLocalRewrites (ExtendTel x xs) = do
   where
     go :: Dom Type -> TCM (Dom Type)
     go d = do
-      rd' <- forA (rewDom d) \rd -> do
-        cxt <- getContext
+      rd' <- forA (rewDom d) \rd ->
+        if lrewUserWritten $! rewDomOrigin rd
+        -- User-written local rewrite rules cannot be invalidated
+        then pure $ Just rd
+        else do
         -- TODO: Names for error messages
-        let i = LocalRewriteInfo (rewDomOrigin rd) cxt Nothing (unDom d)
         let eq = rewDomEq rd
 
         -- It might be that the rewrite is now reflexive and can be discarded.
@@ -355,14 +357,15 @@ recheckLocalRewrites (ExtendTel x xs) = do
             equalTerm (lEqType eq) (lEqLHS eq) (lEqRHS eq)
           else pure False
 
-        if skipRew then pure Nothing else Just <$> recheckRewDom i rd
+        if skipRew then pure Nothing
+        else Just <$> recheckSmartRewDom (unDom d) rd
       pure $ dRew .~ join rd' $ d
 
--- | Recheck a local rewrite rule
-recheckRewDom :: LocalRewriteInfo -> RewDom -> TCM RewDom
-recheckRewDom i d = do
-  rew <- checkLocalRewriteRule AreRechecking i $ rewDomEq d
-  pure $ d { rewDomRew = pure $ fromMaybe __IMPOSSIBLE__ rew }
+-- | Recheck a --smart-with local rewrite rule
+recheckSmartRewDom :: Type -> RewDom -> TCM RewDom
+recheckSmartRewDom t d = do
+  rew <- checkSmartWithRewriteRule t $! rewDomEq d
+  pure $ d { rewDomRew = pure rew }
 
 type UnifyStrategy = UnifyState -> ListT TCM UnifyStep
 
@@ -1148,10 +1151,8 @@ patternBindingForcedVars forced v = do
           -- however, turning a `LitNat` into constructors would only result in churn,
           -- since literals have no variables that could be bound.
 
--- | Variables that occur in local rewrite rules which we are not allowed to
+-- | Variables that we are not allowed to match on (because they occur in
+--   user-written local rewrite rules)
 --   match on
 disallowedMatchRewVars :: HasOptions m => Telescope -> m VarSet
-disallowedMatchRewVars tel = do
-  ifM localRewriteMatchesOption
-  {- then -} (pure VarSet.empty)
-  {- else -} (pure $ inUserRewVars tel)
+disallowedMatchRewVars tel = pure $ inUserRewVars tel

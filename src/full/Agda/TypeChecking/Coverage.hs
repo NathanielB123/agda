@@ -1314,7 +1314,7 @@ split' checkEmpty ind allowPartialCover inserttrailing
   let refr = case allow of
         -- TODO: Can we ever hit this case?
         -- (I believe splitting on variables in local rewrite rules should only
-        -- happen with '--smart-with' or '--local-rewrite-matches' enabled.)
+        -- happen with '--smart-with' enabled.)
         VarSplitDisallowed -> __IMPOSSIBLE__
         VarSplitAllowed refr -> refr
 

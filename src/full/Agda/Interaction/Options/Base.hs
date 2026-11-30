@@ -82,7 +82,6 @@ module Agda.Interaction.Options.Base
     , lensOptEraseRecordParameters
     , lensOptRewriting
     , lensOptLocalRewriting
-    , lensOptLocalRewriteMatches
     , lensOptSmartWith
     , lensOptCubical
     , lensOptGuarded
@@ -150,7 +149,6 @@ module Agda.Interaction.Options.Base
     , optEraseRecordParameters
     , optRewriting
     , optLocalRewriting
-    , optLocalRewriteMatches
     , optSmartWith
     , optGuarded
     , optFirstOrder
@@ -338,7 +336,6 @@ optErasure                   :: PragmaOptions -> Bool
 optEraseRecordParameters     :: PragmaOptions -> Bool
 optRewriting                 :: PragmaOptions -> Bool
 optLocalRewriting            :: PragmaOptions -> Bool
-optLocalRewriteMatches       :: PragmaOptions -> Bool
 optSmartWith                 :: PragmaOptions -> Bool
 optGuarded                   :: PragmaOptions -> Bool
 optFirstOrder                :: PragmaOptions -> Bool
@@ -415,7 +412,6 @@ optErasure                   = collapseDefault . _optErasure ||
 optEraseRecordParameters     = collapseDefault . _optEraseRecordParameters
 optRewriting                 = collapseDefault . _optRewriting
 optLocalRewriting            = collapseDefault . _optLocalRewriting
-optLocalRewriteMatches       = collapseDefault . _optLocalRewriteMatches
 optSmartWith                 = collapseDefault . _optSmartWith
 optGuarded                   = collapseDefault . _optGuarded
 optFirstOrder                = collapseDefault . _optFirstOrder
@@ -615,9 +611,6 @@ lensOptRewriting f o = f (_optRewriting o) <&> \ i -> o{ _optRewriting = i }
 
 lensOptLocalRewriting :: Lens' PragmaOptions _
 lensOptLocalRewriting f o = f (_optLocalRewriting o) <&> \ i -> o{ _optLocalRewriting = i }
-
-lensOptLocalRewriteMatches :: Lens' PragmaOptions _
-lensOptLocalRewriteMatches f o = f (_optLocalRewriteMatches o) <&> \ i -> o{ _optLocalRewriteMatches = i }
 
 lensOptSmartWith :: Lens' PragmaOptions _
 lensOptSmartWith f o = f (_optSmartWith o) <&> \ i -> o { _optSmartWith = i }
@@ -905,7 +898,6 @@ unsafePragmaOptions opts =
   [ "--experimental-irrelevance"        | optExperimentalIrrelevance opts                   ] ++
   [ "--rewriting"                       | optRewriting opts                                 ] ++
   [ "--local-rewriting"                 | optLocalRewriting opts                            ] ++
-  [ "--local-rewrite-matches"           | optLocalRewriteMatches opts                       ] ++
   [ "--smart-with"                      | optSmartWith opts                                 ] ++
   [ "--cubical=compatible and --with-K" | optCubicalCompatible opts, not (optWithoutK opts) ] ++
   [ "--without-K and --flat-split"      | optWithoutK opts, optFlatSplit opts               ] ++
@@ -1034,7 +1026,6 @@ infectiveCoinfectiveOptions =
   , infectiveOption optTwoLevel               "--two-level"
   , infectiveOption optRewriting              "--rewriting"
   , infectiveOption optLocalRewriting         "--local-rewriting"
-  , infectiveOption optLocalRewriteMatches   "--local-rewrite-matches"
 
   , infectiveOption optSizedTypes             "--sized-types"
   , infectiveOption optGuardedness            "--guardedness"
@@ -1369,9 +1360,6 @@ confluenceCheckFlag f o = return $ o { _optConfluenceCheck = Just f }
 
 noConfluenceCheckFlag :: Flag PragmaOptions
 noConfluenceCheckFlag o = return $ o { _optConfluenceCheck = Nothing }
-
-localRewriteMatchesFlag :: Bool -> Flag PragmaOptions
-localRewriteMatchesFlag b o = return $ o { _optLocalRewriteMatches = Value b }
 
 exactSplitFlag :: Bool -> Flag PragmaOptions
 exactSplitFlag b o = do
@@ -1776,11 +1764,6 @@ rewritingPragmaOptions = ("Rewriting and confluence",) $ concat
   , pragmaFlag      "local-rewriting" lensOptLocalRewriting
                     "enable declaring local rewrite rules with the @rewrite annotation" ""
                     $ Just "disable local rewrite rules"
-  , [ Option []     ["local-rewrite-matches"] (NoArg $ localRewriteMatchesFlag True)
-                    "allow pattern-matching on variables which occur in local rewrite rules"
-    , Option []     ["no-local-rewrite-matches"] (NoArg $ localRewriteMatchesFlag False)
-                    "disallow pattern-matching on variables which occur in local rewrite rules (default)"
-    ]
   , pragmaFlag      "smart-with" lensOptSmartWith
                     "elaborate with-abstractions using local rewrite rules" ""
                     $ Just "elaborate with-abstractions using generalisation"

@@ -5931,8 +5931,8 @@ data TypeError
             --   an error occurred, possibly due to non-confluence of rewrite rules.
             --   This was a @GenericDocError@ before.
         | IncorrectTypeForRewriteRelation QName IncorrectTypeForRewriteRelationReason
-        | InvalidatedLocalRewriteRule SerialisableRewriteOrigin IllegalRewriteRuleReason
-        -- ^ TODO: Error messages
+        | IllegalSmartWithRewriteRule SerialisableRewriteOrigin IllegalRewriteRuleReason
+        -- ^ TODO: Better error messages
     -- Cubical errors
         | CannotGenerateHCompClause Type
             -- ^ Cannot generate @hcomp@ clause because type is not fibrant.
@@ -6260,35 +6260,24 @@ data LocalRewriteInfo = LocalRewriteInfo
   }
   deriving (Show, Generic)
 
--- | Boolean for whether we are checking a local rewrite rule for the first-time
---   or we are rechecking after a substitution (rewrite invalidity is a warning
---   in the former case, but a hard error in the latter)
-data RecheckingLocalRewrite = NotRechecking | AreRechecking
-  deriving (Show, Generic, Enum, Bounded)
-
 -- | Origin of the rewrite rule
 --   Parameterised by the info for global rewrite rules (it is convenient
 --   to remember the definition during checking, but when serialising we just
 --   store the 'QName')
 data RewriteOrigin' a
   = GlobalRewrite a
-  | LocalRewrite RecheckingLocalRewrite LocalRewriteInfo
+  | LocalRewrite LocalRewriteInfo
   deriving (Show, Generic, Functor)
 
 type RewriteOrigin = RewriteOrigin' Definition
 type SerialisableRewriteOrigin = RewriteOrigin' QName
 
 isLocalRewrite :: RewriteOrigin' a -> Bool
-isLocalRewrite (LocalRewrite  _ _) = True
+isLocalRewrite (LocalRewrite  _) = True
 isLocalRewrite (GlobalRewrite _)   = False
 
-areRechecking :: RewriteOrigin' a -> Bool
-areRechecking (GlobalRewrite _)              = False
-areRechecking (LocalRewrite NotRechecking _) = False
-areRechecking (LocalRewrite AreRechecking _) = True
-
 isSmartWithRewrite :: RewriteOrigin' a -> Bool
-isSmartWithRewrite (LocalRewrite _ i) = lrewSmartWith $ lrewInfoOrigin i
+isSmartWithRewrite (LocalRewrite i) = lrewSmartWith $ lrewInfoOrigin i
 isSmartWithRewrite (GlobalRewrite _)  = False
 
 data RewriteLHSNotNeutralReason
@@ -6463,10 +6452,6 @@ smartWithOption = optSmartWith <$> pragmaOptions
 anyLocalRewritingOption :: HasOptions m => m Bool
 anyLocalRewritingOption = (||) <$> localRewritingOption <*> smartWithOption
 {-# INLINE anyLocalRewritingOption #-}
-
-localRewriteMatchesOption :: HasOptions m => m Bool
-localRewriteMatchesOption = optLocalRewriteMatches <$> pragmaOptions
-{-# INLINE localRewriteMatchesOption #-}
 
 -- | Local or global rewriting is enabled
 anyRewritingOption :: HasOptions m => m Bool
@@ -7641,7 +7626,6 @@ instance NFData ClashingName
 instance NFData InvalidFileNameReason
 instance NFData LHSOrPatSyn
 instance NFData InductionAndEta
-instance NFData RecheckingLocalRewrite
 instance NFData SerialisableRewriteOrigin
 instance NFData LocalRewriteInfo
 instance NFData RewriteLHSNotNeutralReason

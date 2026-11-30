@@ -53,7 +53,7 @@ instance Semigroup (NotBlocked' t) where
   -- Underapplied is second strongest
   Underapplied <> _ = Underapplied
   _ <> Underapplied = Underapplied
-  -- StuckOn is second strongest
+  -- StuckOn is third strongest
   b@StuckOn{}      <> _ = b
   _ <> b@StuckOn{}      = b
   b <> _                = b

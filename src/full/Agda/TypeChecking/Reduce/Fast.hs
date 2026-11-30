@@ -1011,7 +1011,9 @@ reduceTm rEnv bEnv !constInfo !localRewr normalisation = compileAndRun . traceDo
             CPrimOp n op cc | length spine == n,                      -- PrimOps can't be over-applied. They don't
                               Just# (v : vs) <- sAllApplyElims spine -> -- return functions or records.
               evalPointerAM v [] (PrimOpK f op [] vs cc ctrl)
-            CPrimOp{} -> runEval done  -- partially applied
+            -- Nathaniel, 2026-11-30: Rewrite rules might still be able to
+            -- reduce underapplied primitives.
+            CPrimOp{} -> rewriteEval done  -- partially applied
             COther    -> fallbackEval s
 
         -- Case: zero. Return value closure with literal 0.

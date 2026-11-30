@@ -451,8 +451,7 @@ data UnifyOutput = UnifyOutput
   , unifyRefreshRews :: RefreshRews
   -- ^ Does the unification substitution invalidate any local rewrite rules?
   --   If so, we need to refresh them.
-  --   This should only ever happen if "--local-rewrite-matches" is enabled
-  --   (or "--smart-with", once it is implemented)
+  --   This should only ever happen if "--smart-with" is enabled
   }
 
 instance Semigroup UnifyOutput where

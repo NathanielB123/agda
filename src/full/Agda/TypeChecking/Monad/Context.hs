@@ -668,8 +668,9 @@ defaultAddLetBinding' isAxiom o x v t ret = do
 illegalRule :: MonadWarning m => RewriteOrigin -> IllegalRewriteRuleReason
             -> MaybeT m a
 illegalRule s r
-  | areRechecking s = typeError $ InvalidatedLocalRewriteRule (defName <$> s) r
-  | otherwise       = warnRule s r >> mzero
+  | isSmartWithRewrite s = typeError $
+    IllegalSmartWithRewriteRule (defName <$> s) r
+  | otherwise = warnRule s r >> mzero
 
 -- | Warn about a rewrite rule
 warnRule :: MonadWarning m => RewriteOrigin -> IllegalRewriteRuleReason

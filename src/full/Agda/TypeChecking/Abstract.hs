@@ -34,7 +34,7 @@ import Agda.Utils.List
 import Agda.Utils.Null
 
 import Agda.Utils.Impossible
-import Agda.TypeChecking.Rules.Term (checkRewDom)
+import Agda.TypeChecking.Rules.Term (checkSmartRewDom)
 
 -- | @abstractType r a v b[v] = b@ where @v : a@.
 abstractType ::
@@ -92,10 +92,8 @@ piSmartAbstract (Arg info (v, OtherType a)) b = do
     let r = IsRewrite empty RewFine
     let eqDom' = setRewriteAnn r $ setHiding Hidden $
           defaultDom ("eq", eqTy)
-    cxt <- getContext
-    let i = LocalRewriteInfo LRewSmartWith cxt Nothing eqTy
-    rd <- checkRewDom i r
-    pure $ (dRew .~ rd) eqDom'
+    rd <- checkSmartRewDom eqTy
+    pure $ (dRew .~ pure rd) eqDom'
 
   pure $ mkPi aDom $ mkPi eqDom $ raise 2 b
 piSmartAbstract (Arg info (v, IdiomType a)) b = __IMPOSSIBLE__ -- TODO
@@ -129,10 +127,8 @@ piSmartAbstract (Arg info (prf,
     let r = IsRewrite empty RewFine
     let eqDom' = setRewriteAnn r $ setHiding Hidden $
           defaultDom ("w-eq", eqTy)
-    cxt <- getContext
-    let i = LocalRewriteInfo LRewSmartWith cxt Nothing eqTy
-    rd <- checkRewDom i r
-    pure $ (dRew .~ rd) eqDom'
+    rd <- checkSmartRewDom eqTy
+    pure $ (dRew .~ pure rd) eqDom'
 
   let pDom = setArgInfo info $ defaultDom ("prf", raise 2 prfTy)
 
@@ -155,9 +151,8 @@ piSmartAbstract (Arg info (prf,
     let eqDom' = setRewriteAnn r $ setHiding Hidden $
           defaultDom ("prf-eq", eqTy)
     cxt <- getContext
-    let i = LocalRewriteInfo LRewSmartWith cxt Nothing eqTy
-    rd <- checkRewDom i r
-    pure $ (dRew .~ rd) eqDom'
+    rd <- checkSmartRewDom eqTy
+    pure $ (dRew .~ pure rd) eqDom'
 
   pure $ mkPi aDom $ mkPi eqDom $ mkPi pDom $ mkPi eqpDom $ raise 4 b
 

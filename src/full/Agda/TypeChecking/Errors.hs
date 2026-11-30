@@ -1682,8 +1682,8 @@ instance PrettyTCM TypeError where
           <+> do inTopContext $ addContext tel $ prettyTCM core
         ]
 
-    InvalidatedLocalRewriteRule q r -> vcat
-      [ fsep $ pwords "Local rewrite rule invalidated after a pattern match:"
+    IllegalSmartWithRewriteRule q r -> vcat
+      [ fsep $ pwords "Illegal --smart-with rewrite rule:"
       -- 'nest 2' apparently absorbs one empty line
       , "" , ""
       , nest 2 $ prettyIllegal q r
