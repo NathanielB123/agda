@@ -157,32 +157,6 @@ piSmartAbstract (Arg info (prf,
   pure $ mkPi aDom $ mkPi eqDom $ mkPi pDom $ mkPi eqpDom $ raise 4 b
 
 
-  --  __IMPOSSIBLE__ -- TODO
-
--- = do
---   s <- sortOf a
---   let prfTy :: Type
---       prfTy = equalityUnview eqt
---       vTy   = El s a
---   -- Andreas, 2025-07-03, issue #7973
---   -- We alert the user when the lhs of the equality proof could not be abstracted
---   -- but not when the equality proof itself could not be abstracted.
---   -- Only the former means that the rewrite did not fire.
---   b <- abstractType empty prfTy prf b  -- @empty@ means do not warn
---   b <- addContext ("w" :: String, defaultDom prfTy) $
---          -- Passing range @r@ here means warn if abstraction failed to abstract anything.
---          abstractType r (raise 1 vTy) (unArg $ raise 1 v) b
---   return . funType "lhs" vTy . funType "equality" eqTy' . swap01 $ b
---   where
---     funType str a = mkPi $ setArgInfo info $ defaultDom (str, a)
---     -- Abstract the lhs (@a@) of the equality only.
---     eqt1 :: EqualityTypeData
---     eqt1  = raise 1 eqt
---     eqTy' :: Type
---     eqTy' = equalityUnview $ eqt1{ _eqtLhs = _eqtLhs eqt1 $> var 0 }
-
-
-
 -- | @piAbstract (v, a) b[v] = (w : a) -> b[w]@
 --
 --   For the inspect idiom, it does something special:

@@ -5,33 +5,31 @@
 Smart with
 **********
 
-
-"Smart with" is an experimental alternative version of
+The ``--smart-with`` flag enables experimental, improved versions of
 :doc:`with-abstraction <with-abstraction>`
-and :ref:`the rewrite construction <with-rewrite>`, enabled under the
-``--smart-with`` flag.
-Smart with fixes many
+and :ref:`the rewrite construction <with-rewrite>`.
+``--smart-with`` fixes many
 failure cases of ordinary with-abstractions, including
 :ref:`ill-typed with-abstraction errors <ill-typed-with-abstractions>`.
 The feature is inspired by the Altenkirch et al.'s
 `"smart case" <https://shonan.nii.ac.jp/archives/seminar/007/files/2011/09/altenkirch_slides.pdf>`_ proposal.
 
-Under the hood, smart with uses :doc:`local rewrite rules <local-rewriting>`
-instead of :ref:`generalisation <generalisation>`. In this way, smart with
-definitionally "remembers" the equality between the with-abstracted term
+Under the hood, ``--smart-with`` uses
+:doc:`local rewrite rules <local-rewriting>`
+instead of :ref:`generalisation <generalisation>`. In this way, ``--smart-with``
+automatically "remembers" the equality between the with-abstracted term
 and the new argument.
 
-Because smart with affects definitional equality, it is a non-trivial
+Because ``--smart-with`` extends conversion, it is a non-trivial
 extension to Agda's core theory.
 To retain nice typechecking properties (transitivity and decidability of
-definitional equality), a few
-:ref:`restrictions <restrictions>` are placed on
-smart with rewrites. However,
-even under these restrictions, it is currently unknown whether smart with
+conversion), a few
+:ref:`restrictions <restrictions>` are placed on ``--smart-with`` rewrites.
+Even under these restrictions, it is currently unknown whether ``--smart-with``
 is conservative ``--without-K``, or indeed is consistent with univalence.
 
-Smart with by example
----------------------
+``--smart-with`` by example
+---------------------------
 
 ::
 
@@ -72,7 +70,7 @@ Smart with by example
   true  ∧ b = b
   false ∧ b = false
 
-As with plain Agda, smart with allows defining functions but scrutinising
+As with plain Agda, ``--smart-with`` allows defining functions but scrutinising
 the results of intermediary computations. For example, we can implement
 ``filter`` by with-abstracting over the result of applying the predicate to each
 element of the list.
@@ -93,7 +91,7 @@ element of the list.
     ... | true  = x ∷ filter p xs
     ... | false = filter p xs
 
-Smart with diverges form plain with-abstraction in how it refines the
+``--smart-with`` diverges form plain with-abstraction in how it refines the
 goal type/context. Plain with-abstraction performs a one-off generalisation
 procedure, which means it can miss occurrences of the abstracted term if
 they only appear after further pattern matching or function applications.
@@ -104,7 +102,7 @@ In the ``true`` branch, the inner ``filter p (x ∷ xs)`` on the left-hand side
 reduces to ``x ∷ filter p xs``, but the outer ``filter`` remains stuck on
 ``p x``. With-abstraction "forgets" that ``p x`` is equal to ``true``!
 
-Smart with "remembers" the connection between ``p x`` and ``true``
+``--smart-with`` "remembers" the connection between ``p x`` and ``true``
 in the form of a local rewrite rule, enabling a simple ``filter-filter``
 proof.
 
@@ -146,8 +144,8 @@ In the ``false`` case, we need
 to take the predecessor of ``n``, and therefore provide evidence that
 ``n`` is indeed non-zero (``T (not (n .zero?))``).
 
-Smart with "remembers" that ``n .zero?`` is ``false`` and so enables simply
-passing ``tt`` here.
+``--smart-with`` "remembers" that ``n .zero?`` is ``false`` and so
+enables simply passing ``tt`` here.
 
 ::
 
@@ -157,7 +155,7 @@ passing ``tt`` here.
     ... | true  = m .pred p
     ... | false = n .pred tt + m
 
-Finally we note that smart with/rewrite does not encounter
+Finally we note that ``--smart-with`` does not encounter
 :ref:`ill-typed with-abstraction errors <ill-typed-with-abstractions>`.
 For example, consider concatenation of length-indexed vectors.
 
@@ -186,7 +184,7 @@ For example, consider concatenation of length-indexed vectors.
 
 To prove the ``[]`` is a right-identity of vector concatenation, we
 first need to prove that ``zero`` is a right-identity of addition.
-Using smart with, we can simply rewrite over the identity proof.
+Using ``--smart-with``, we can simply rewrite over the identity proof.
 Ordinary with-abstraction instead hits an error here (generalisation
 produces an ill-typed context).
 
@@ -209,9 +207,9 @@ Restrictions
 ------------
 
 To retain nice typechecking properties (transitivity and decidability of
-definitional equality), we place some restrictions on smart
-with/rewrite. Specifically, the local rewrite rules
-introduced by with-abstractions/rewrites must satisfy the below criteria:
+definitional equality), we place some restrictions on
+``--smart-with`` rewrite rules. Specifically, they must satisfy the below
+criteria:
 
 - The left-hand side must be neutral (not constructor-headed or underapplied).
 
@@ -222,4 +220,4 @@ introduced by with-abstractions/rewrites must satisfy the below criteria:
   ``--smart-with`` rewrite.
 
 `Typechecking Local Equality Reflection <https://codeberg.org/NathanielB/reflection-paper/src/branch/main/paper.pdf>`_
-proves decidability of definitional equality under these restrictions.
+proves decidability of conversion under these restrictions.

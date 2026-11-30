@@ -5571,7 +5571,6 @@ warningName = \case
 illegalRewriteWarningName :: IllegalRewriteRuleReason -> WarningName
 illegalRewriteWarningName = \case
   LHSNotDefinitionOrConstructor{}      -> RewriteLHSNotDefinitionOrConstructor_
-  LHSNotNeutral{}                      -> RewriteLHSNotNeutral_
   VariablesNotBoundByLHS{}             -> RewriteVariablesNotBoundByLHS_
   VariablesBoundMoreThanOnce{}         -> RewriteVariablesBoundMoreThanOnce_
   VariablesBoundInSingleton{}          -> RewriteVariablesBoundInSingleton_
@@ -5588,9 +5587,12 @@ illegalRewriteWarningName = \case
   BeforeMutualFunctionDefinition{}     -> RewriteBeforeMutualFunctionDefinition_
   DuplicateRewriteRule                 -> DuplicateRewriteRule_
   LocalRewriteOutsideTelescope         -> LocalRewriteOutsideTelescope_
-  SmartWithOccursFail{}                -> SmartWithOccursFail_
-  RHSContainsClosures{}                -> RewriteRHSContainsClosures_
   IntervalVariablesPresent{}           -> RewriteContainsIntervalVariables_
+  -- These reasons (associated with --smart-with rewrite rules) are always hard
+  -- errors
+  LHSNotNeutral{}                      -> __IMPOSSIBLE__
+  SmartWithOccursFail{}                -> __IMPOSSIBLE__
+  RHSContainsClosures{}                -> __IMPOSSIBLE__
 
 -- | Should warnings of that type be serialized?
 --

@@ -328,13 +328,11 @@ instance EmbPrj OptionWarning where
     OptionRenamed a b             -> icodeN 0 OptionRenamed a b
     WarningProblem a              -> icodeN 1 WarningProblem a
     LocalRewritingConfluenceCheck -> icodeN 2 LocalRewritingConfluenceCheck
-    SmartWithCubical              -> icodeN 3 SmartWithCubical
 
   value = vcase $ \case
     N3 0 a b -> valuN OptionRenamed a b
     N2 1 a   -> valuN WarningProblem a
     N1 2     -> valuN LocalRewritingConfluenceCheck
-    N1 3     -> valuN SmartWithCubical
     _        -> malformed
 
 instance EmbPrj WarningModeError where
