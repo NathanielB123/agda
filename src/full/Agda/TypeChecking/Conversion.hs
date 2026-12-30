@@ -239,32 +239,43 @@ compareAs !cmp !a !u !v = do
     orelse :: TCM () -> TCM () -> TCM ()
     orelse m h = catchError m (\_ -> h)
 
--- | Try to assign meta.  If meta is projected, try to eta-expand
---   and run conversion check again.
+-- 'assignE' helper. If meta is instantiated, run conversion check again.
+assignE' :: CompareDirection -> MetaId -> Elims -> Term
+         -> (Term -> Term -> TCM ()) -> TCM () -> TCM ()
+assignE' dir x es v comp asgn = isInstantiatedMeta' x >>= \case
+  Nothing -> asgn
+  Just u  -> do
+    reportSDoc "tc.conv.assign" 30 $ sep
+      [ "meta was instantiated "
+      , prettyTCM x <+> text  (":" ++ show dir) <+> prettyTCM u
+      ]
+    let w = u `applyE` es
+    comp w v
+
+-- | When we try to assign a projected meta, we first try to eta-expand. If
+--   this fails, we just give up.
+assignProjE :: CompareDirection -> MetaId -> Elims -> Term
+            -> (Term -> Term -> TCM ()) -> TCM ()
+assignProjE dir x es v comp = do
+  reportSDoc "tc.conv.assign" 30 $ sep
+    [ "assigning to projected meta "
+    , prettyTCM x <+> sep (map' prettyTCM es) <+> text (":" ++ show dir) <+> prettyTCM v
+    ]
+  etaExpandMeta [Records] x
+  assignE' dir x es v comp $ do
+    reportSLn "tc.conv.assign" 30 "eta expansion did not instantiate meta"
+    -- nothing happened, give up
+    patternViolation $ unblockOnMeta x
+
+-- | Try to assign meta.  If meta is instantiated or projected (and can be
+--   eta-expanded), run conversion check again.
 assignE :: CompareDirection -> MetaId -> Elims -> Term -> CompareAs
         -> (Term -> Term -> TCM ()) -> TCM ()
 assignE dir x es v a comp = do
   whenProfile Profile.Conversion $ tick "compare meta"
-  case allApplyElims es of
+  assignE' dir x es v comp $ case allApplyElims es of
     Just vs -> assignV dir x vs v a
-    Nothing -> do
-      reportSDoc "tc.conv.assign" 30 $ sep
-        [ "assigning to projected meta "
-        , prettyTCM x <+> sep (map' prettyTCM es) <+> text (":" ++ show dir) <+> prettyTCM v
-        ]
-      etaExpandMeta [Records] x
-      res <- isInstantiatedMeta' x
-      case res of
-        Just u  -> do
-          reportSDoc "tc.conv.assign" 30 $ sep
-            [ "seems like eta expansion instantiated meta "
-            , prettyTCM x <+> text  (":" ++ show dir) <+> prettyTCM u
-            ]
-          let w = u `applyE` es
-          comp w v
-        Nothing ->  do
-          reportSLn "tc.conv.assign" 30 "eta expansion did not instantiate meta"
-          patternViolation $ unblockOnMeta x -- nothing happened, give up
+    Nothing -> assignProjE dir x es v comp
 
 compareAsDir :: CompareDirection -> CompareAs -> Term -> Term -> TCM ()
 compareAsDir !dir !a = dirToCmp (`compareAs'` a) dir

@@ -871,6 +871,10 @@ rewConstrained tel = localRewritingOption >>= \case
 
 assign :: CompareDirection -> MetaId -> Args -> Term -> CompareAs -> TCM ()
 assign dir x args v target = addOrUnblocker (unblockOnMeta x) $ do
+  -- We should never try to assign a meta which has already been solved
+  whenM (isInstantiatedMeta x) do
+    reportSDoc "tc.meta.assign" 5 $ "Attempted to assign instantiated meta" <+> prettyTCM x
+    __IMPOSSIBLE__
 
   mvar <- lookupLocalMeta x  -- information associated with meta x
   let t = jMetaType $ mvJudgement mvar
